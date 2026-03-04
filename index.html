@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>记账本</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      max-width: 600px;
+      margin: 40px auto;
+      padding: 0 16px;
+      background: #f5f5f7;
+      color: #222;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+      margin-bottom: 16px;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .form-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #d4d4d8;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+
+    .form-row input:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+
+    button {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    button:active {
+      background: #1e40af;
+    }
+
+    .top-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .export-btn {
+      background: #10b981;
+    }
+
+    .export-btn:hover {
+      background: #059669;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #e5e7eb;
+      font-size: 14px;
+      gap: 8px;
+    }
+
+    li:last-child {
+      border-bottom: none;
+    }
+
+    .amount {
+      font-weight: 600;
+      color: #16a34a;
+      margin-right: 8px;
+    }
+
+    .meta {
+      font-size: 12px;
+      color: #6b7280;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .edit-btn {
+      background: #f59e0b;
+      color: #fff;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .edit-btn:hover {
+      background: #d97706;
+    }
+
+    .history-btn {
+      background: #6b7280;
+      color: #fff;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .history-btn:hover {
+      background: #4b5563;
+    }
+
+    .delete-btn {
+      background: transparent;
+      color: #ef4444;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .delete-btn:hover {
+      background: #fee2e2;
+    }
+
+    .summary {
+      font-size: 14px;
+      color: #4b5563;
+      margin-top: 8px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <h1>简单记账本</h1>
+
+  <div class="card">
+    <div class="form-row">
+      <input id="amountInput" type="number" step="0.01" placeholder="金额 (例如 88.88)" />
+      <input id="itemInput" type="text" placeholder="项目 (例如 晚餐、公交卡…)" />
+      <button id="addBtn">添加</button>
+    </div>
+    <div class="top-actions">
+      <div class="summary">
+        共 <span id="count">0</span> 条，合计 <span id="total">0.00</span> 元
+      </div>
+      <button id="exportBtn" class="export-btn">导出为 Excel</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <ul id="list"></ul>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'simple-bookkeeping-entries';
+
+    const amountInput = document.getElementById('amountInput');
+    const itemInput = document.getElementById('itemInput');
+    const addBtn = document.getElementById('addBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const listEl = document.getElementById('list');
+    const countEl = document.getElementById('count');
+    const totalEl = document.getElementById('total');
+
+    let entries = [];
+
+    function loadFromStorage() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      try {
+        const data = JSON.parse(raw);
+        if (Array.isArray(data)) {
+          entries = data;
+        }
+      } catch (e) {
+        console.error('解析本地数据失败:', e);
+      }
+    }
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function renderList() {
+      listEl.innerHTML = '';
+      let total = 0;
+
+      entries.forEach((entry, index) => {
+        total += Number(entry.amount) || 0;
+
+        const li = document.createElement('li');
+
+        const left = document.createElement('div');
+        const right = document.createElement('div');
+        right.className = 'btn-group';
+
+        const amountSpan = document.createElement('span');
+        amountSpan.className = 'amount';
+        amountSpan.textContent = `${Number(entry.amount).toFixed(2)} 元`;
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = entry.item || '未命名项目';
+
+        const metaSpan = document.createElement('span');
+        metaSpan.className = 'meta';
+        metaSpan.textContent = entry.time || '';
+
+        left.appendChild(amountSpan);
+        left.appendChild(textSpan);
+        if (entry.time) {
+          left.appendChild(document.createElement('br'));
+          left.appendChild(metaSpan);
+        }
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'edit-btn';
+        editBtn.textContent = '编辑';
+        editBtn.onclick = () => {
+          editEntry(index);
+        };
+
+        const historyBtn = document.createElement('button');
+        historyBtn.className = 'history-btn';
+        historyBtn.textContent = '历史';
+        historyBtn.onclick = () => {
+          showHistory(index);
+        };
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'delete-btn';
+        deleteBtn.textContent = '删除';
+        deleteBtn.onclick = () => {
+          entries.splice(index, 1);
+          saveToStorage();
+          renderList();
+        };
+
+        right.appendChild(editBtn);
+        right.appendChild(historyBtn);
+        right.appendChild(deleteBtn);
+
+        li.appendChild(left);
+        li.appendChild(right);
+        listEl.appendChild(li);
+      });
+
+      countEl.textContent = entries.length;
+      totalEl.textContent = total.toFixed(2);
+    }
+
+    function addEntry() {
+      const amount = amountInput.value.trim();
+      const item = itemInput.value.trim();
+
+      if (!amount) {
+        alert('请输入金额');
+        amountInput.focus();
+        return;
+      }
+
+      entries.push({
+        amount,
+        item,
+        time: new Date().toLocaleString(),
+        history: [] // 用于存放编辑记录
+      });
+
+      saveToStorage();
+      renderList();
+
+      amountInput.value = '';
+      itemInput.value = '';
+      amountInput.focus();
+    }
+
+    function editEntry(index) {
+      const entry = entries[index];
+      if (!entry) return;
+
+      const newAmount = prompt('修改金额', entry.amount);
+      if (newAmount === null) return; // 取消
+
+      const trimmedAmount = newAmount.trim();
+      if (!trimmedAmount) {
+        alert('金额不能为空');
+        return;
+      }
+
+      const newItem = prompt('修改项目', entry.item || '');
+      if (newItem === null) return; // 取消
+
+      // 初始化历史数组
+      if (!entry.history) {
+        entry.history = [];
+      }
+
+      // 将当前状态保存到历史记录中
+      entry.history.push({
+        amount: entry.amount,
+        item: entry.item,
+        time: entry.time,
+        editedAt: new Date().toLocaleString()
+      });
+
+      // 更新当前记录
+      entry.amount = trimmedAmount;
+      entry.item = newItem.trim();
+      entry.time = new Date().toLocaleString() + ' (已修改)';
+
+      saveToStorage();
+      renderList();
+    }
+
+    function showHistory(index) {
+      const entry = entries[index];
+      if (!entry || !entry.history || entry.history.length === 0) {
+        alert('暂无编辑记录');
+        return;
+      }
+
+      let text = '编辑记录（最早在上）：\n\n';
+      entry.history.forEach((h, i) => {
+        const amt = Number(h.amount);
+        text += `${i + 1}. 金额：${isNaN(amt) ? h.amount : amt.toFixed(2)} 元；项目：${h.item || '未命名项目'}\n`;
+        if (h.time) {
+          text += `   原记录时间：${h.time}\n`;
+        }
+        if (h.editedAt) {
+          text += `   编辑时间：${h.editedAt}\n`;
+        }
+        text += '\n';
+      });
+
+      alert(text);
+    }
+
+    function exportToExcel() {
+      if (!entries.length) {
+        alert('暂无数据可导出');
+        return;
+      }
+
+      // 表头
+      const rows = [['金额', '项目', '时间']];
+
+      entries.forEach(entry => {
+        const amt = Number(entry.amount);
+        rows.push([
+          isNaN(amt) ? entry.amount : amt.toFixed(2),
+          entry.item || '',
+          entry.time || ''
+        ]);
+      });
+
+      const csvContent = rows
+        .map(row =>
+          row
+            .map(field => {
+              // 简单转义双引号和逗号
+              if (field == null) return '';
+              const str = String(field);
+              if (/[",\n]/.test(str)) {
+                return `"${str.replace(/"/g, '""')}"`;
+              }
+              return str;
+            })
+            .join(',')
+        )
+        .join('\n');
+
+      // 加上 UTF-8 BOM，保证 Excel 打开中文不乱码
+      const blob = new Blob(['\uFEFF' + csvContent], {
+        type: 'text/csv;charset=utf-8;'
+      });
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '记账本导出.csv'; // Excel 可以直接打开 CSV
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    addBtn.addEventListener('click', addEntry);
+
+    [amountInput, itemInput].forEach((input) => {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          addEntry();
+        }
+      });
+    });
+
+    exportBtn.addEventListener('click', exportToExcel);
+
+    // 页面加载时，从 localStorage 恢复数据
+    loadFromStorage();
+    renderList();
+  </script>
+</body>
+</html>
